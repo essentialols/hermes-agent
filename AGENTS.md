@@ -1397,3 +1397,43 @@ not the specific names.
 
 Reviewers should reject new change-detector tests; authors should convert
 them into invariants before re-requesting review.
+
+## This copy: the essentialols fork
+
+This section is an addition to the upstream development guide in this file. It describes only what is specific to `essentialols/hermes-agent`.
+
+### What this copy is
+
+`essentialols/hermes-agent` is a GitHub fork of `NousResearch/hermes-agent`, created on 2026-06-29. The code, `README.md`, `CONTRIBUTING.md`, `SECURITY.md`, the rest of this `AGENTS.md` and the docs site under `website/` are the parent project's and apply here unchanged. The license is the parent's MIT license (`LICENSE`, copyright Nous Research).
+
+### State of the fork
+
+- `main` is the parent's `main` as it stood when the fork was made (head `ccc92c521`, 2026-06-29). It holds no commits by the fork owner and has not been pushed to since. How far the parent has moved since then is not recorded in this repository; check before rebasing or comparing.
+- The roughly 1,270 other branches were copied from the parent when the fork was created. They are not the fork owner's work.
+- `feat/server-display-labels` is the only branch pushed by the fork owner (three commits, 2026-06-29). It is not merged into `main` here and has no open pull request in this repository. It sits on parent commit `9b2af36d5` (2026-06-26) and, against this fork's `main`, is 3 commits ahead and 473 behind.
+
+### What `feat/server-display-labels` changes
+
+The branch shows a human-readable model name when an OpenAI-compatible server returns `display_name` or `name` in its `/v1/models` response, and falls back to the raw model id otherwise. Ten files are touched:
+
+- `hermes_cli/models.py`: `probe_api_models()` also returns `model_labels` (model id to label, only for entries whose label exists and differs from the id). The `models` list is unchanged.
+- `hermes_cli/model_switch.py`: both user-defined-provider paths in `list_authenticated_providers()` call `probe_api_models()` instead of `fetch_api_models()` and add `model_labels` to each provider row.
+- `agent/model_metadata.py`: new `get_cached_endpoint_model_metadata(base_url)`, a cache-only reader that never fetches and returns `{}` on a miss, on expiry, or for an OpenRouter base URL.
+- `tui_gateway/server.py`: `_session_info()` adds an optional `model_label` taken from that cache. It is cache-only because session info is polled.
+- `ui-tui/src/`: `types.ts` and `gatewayTypes.ts` gain `model_label` and `model_labels`; `components/appChrome.tsx` and `components/appLayout.tsx` pass a `modelLabelOverride` to the status line, which prefers the server label verbatim; `components/modelPicker.tsx` renders the label and fuzzy-matches on id and label.
+- `cli.py` (classic CLI model picker): when the model stage opens for a provider with a base URL, it makes its own `urllib` request to `<base>/v1/models` with a 3 second timeout, sends the provider API key as a bearer token when one is set, shows labels instead of ids, and sorts models by a size parsed from a `(<N>GB)` substring in the label, largest first. Selection still resolves to the model id.
+
+### Things to know before continuing that branch
+
+- The three commits add or change no tests.
+- Existing tests patch `hermes_cli.models.fetch_api_models` to intercept live discovery in `list_authenticated_providers()` (for example `test_custom_providers_uses_live_models_for_multi_model_endpoint` in `tests/hermes_cli/test_model_switch_custom_providers.py`, which also asserts that the patched function was called). On the branch those code paths call `probe_api_models()` directly, so that patch no longer intercepts them. Read from the code, not confirmed by a test run.
+- The label extraction logic exists twice: in `probe_api_models()` and inline in the `cli.py` picker. The `cli.py` copy does not go through `probe_api_models()` and builds its URL by stripping a trailing `/v1` and appending `/v1/models`.
+- The size ordering in `cli.py` only has an effect when the server's labels contain a size in the form `(<N>GB)`; models without it keep their relative order after the sized ones.
+- The branch is 473 commits behind `main`, so expect to rebase before testing against current code. The parent guide's warning about stale branches silently reverting fixes applies.
+
+### How to work here
+
+- Follow the parent guide in the rest of this file: activate `.venv` (or `venv`), run Python tests with `scripts/run_tests.sh` rather than `pytest` directly, and use the `ui-tui` npm scripts (`npm run typecheck`, `npm run lint`, `npm test`) for the TUI.
+- Keep fork-only work on feature branches and leave `main` as the unmodified parent state, as it is now.
+- Do not edit the parent's `README.md` or other parent docs to describe fork-specific work; put fork notes in this section.
+- Leave to the owner: pushing to `main`, syncing with or rebasing onto the parent, deleting any of the inherited branches, and opening pull requests against the parent project.
